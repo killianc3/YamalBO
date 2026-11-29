@@ -1,5 +1,25 @@
 plugins {
     id 'java'
+    id 'org.springframework.boot' version '3.5.6'
+    id 'io.spring.dependency-management' version '1.1.7'
 }
 
+repositories {
+    mavenCentral()
+}
 
+dependencies {
+    implementation project(':tmdb')
+    // Spring Boot already has its own logger (Logback)
+    implementation(project(':thrift')) {
+        exclude group: 'org.slf4j', module: 'slf4j-simple'
+    }
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
