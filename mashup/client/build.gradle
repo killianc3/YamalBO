@@ -21,6 +21,8 @@ application {
 
 run {
     standardInput = System.in
+    // otherwise accents in actor names are broken on Windows
+    jvmArgs '-Dstdout.encoding=UTF-8'
 }
 
 test {
