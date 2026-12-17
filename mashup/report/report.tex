@@ -332,8 +332,8 @@ curl http://localhost:8081/movies/The%20Matrix
 The model is kept in memory, so the movies added with the client are lost when the Thrift service restarts. The title
 also has to be typed exactly as it is stored in Walter's database, because the search is case sensitive.
 
-On the TMDb side, the release year typed by the user is used to find the movie, so a year that is wrong by more than one
-year gives a 404. Only the first ten characters of a movie are returned, and their biographies are read one after the
+On the TMDb side, the release year typed by the user is used to find the movie, so with a wrong
+year the service answers 404, or shows another movie with a similar title released that year. Only the first ten characters of a movie are returned, and their biographies are read one after the
 other, so a request takes a few seconds.
 
 Since the title is the identifier, Walter cannot keep two movies with the same title. Thrift has no unsigned types, so
