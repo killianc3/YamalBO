@@ -19,10 +19,8 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class VirtualMoviesInformationServiceTest {
@@ -52,7 +50,7 @@ class VirtualMoviesInformationServiceTest {
                 "1964-09-02", null, "Beirut, Lebanon");
         when(thriftClient.findMovieByTitle("The Matrix"))
                 .thenReturn(new MovieDto("The Matrix", (short) 1999, "2024-03-12", (short) 9));
-        when(tmdbClient.findMovieInformation("The Matrix"))
+        when(tmdbClient.findMovieInformation("The Matrix", 1999))
                 .thenReturn(new MovieInfoDto("The Matrix", List.of("Action"), url("https://img/p.jpg"),
                         1999, List.of(neo)));
 
@@ -73,14 +71,14 @@ class VirtualMoviesInformationServiceTest {
                 .thenThrow(new MovieNotFoundException("not seen", null));
 
         assertThrows(MovieNotFoundException.class, () -> service.findMovieInformation("Unknown"));
-        verify(tmdbClient, never()).findMovieInformation(anyString());
+        verifyNoInteractions(tmdbClient);
     }
 
     @Test
     void movieMissingOnTmdb_throwsNotFound() throws Exception {
         when(thriftClient.findMovieByTitle("Home Video"))
                 .thenReturn(new MovieDto("Home Video", (short) 2020, "2024-01-01", (short) 5));
-        when(tmdbClient.findMovieInformation("Home Video"))
+        when(tmdbClient.findMovieInformation("Home Video", 2020))
                 .thenThrow(new MovieInfoNotFoundException("Not found", new FileNotFoundException("404")));
 
         assertThrows(MovieNotFoundException.class, () -> service.findMovieInformation("Home Video"));
@@ -90,7 +88,7 @@ class VirtualMoviesInformationServiceTest {
     void tmdbSearchWithoutResult_throwsNotFound() throws Exception {
         when(thriftClient.findMovieByTitle("Home Video"))
                 .thenReturn(new MovieDto("Home Video", (short) 2020, "2024-01-01", (short) 5));
-        when(tmdbClient.findMovieInformation("Home Video"))
+        when(tmdbClient.findMovieInformation("Home Video", 2020))
                 .thenThrow(new MovieInfoNotFoundException("No movie found with title: Home Video"));
 
         assertThrows(MovieNotFoundException.class, () -> service.findMovieInformation("Home Video"));
@@ -100,7 +98,7 @@ class VirtualMoviesInformationServiceTest {
     void tmdbFailure_throwsUpstreamError() throws Exception {
         when(thriftClient.findMovieByTitle("The Matrix"))
                 .thenReturn(new MovieDto("The Matrix", (short) 1999, "2024-03-12", (short) 9));
-        when(tmdbClient.findMovieInformation("The Matrix")).thenThrow(new MovieInfoNotFoundException("Failed", new IOException("HTTP 401")));
+        when(tmdbClient.findMovieInformation("The Matrix", 1999)).thenThrow(new MovieInfoNotFoundException("Failed", new IOException("HTTP 401")));
 
         assertThrows(UpstreamServiceException.class, () -> service.findMovieInformation("The Matrix"));
     }

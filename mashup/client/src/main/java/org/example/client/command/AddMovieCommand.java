@@ -6,10 +6,13 @@ import org.example.client.gateway.MovieCollectionGateway;
 
 import java.io.PrintStream;
 import java.time.LocalDate;
+import java.time.Year;
 import java.time.format.DateTimeParseException;
 import java.util.Scanner;
 
 public class AddMovieCommand implements Command {
+
+    private static final int FIRST_MOVIE_YEAR = 1888;
 
     private final MovieCollectionGateway gateway;
 
@@ -47,6 +50,10 @@ public class AddMovieCommand implements Command {
             throw new IllegalArgumentException("title is empty");
         }
         int year = Integer.parseInt(prompt(in, out, "Release year: "));
+        int currentYear = Year.now().getValue();
+        if (year < FIRST_MOVIE_YEAR || year > currentYear) {
+            throw new IllegalArgumentException("release year must be between " + FIRST_MOVIE_YEAR + " and " + currentYear);
+        }
         LocalDate visualisationDate = LocalDate.parse(prompt(in, out, "Viewing date (yyyy-MM-dd): "));
         int points = Integer.parseInt(prompt(in, out, "Points (0-10): "));
         if (points < 0 || points > 10) {

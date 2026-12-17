@@ -56,4 +56,13 @@ class AddMovieCommandTest {
 
         assertTrue(out.contains("Error: Cannot reach the Thrift movie service"));
     }
+
+    @Test
+    void yearOutOfRange_doesNotCallGateway() {
+        run(new AddMovieCommand(added::add), "Dune\n99999\n2026-02-14\n8\n");
+        String out = run(new AddMovieCommand(added::add), "Dune\n-50\n2026-02-14\n8\n");
+
+        assertTrue(added.isEmpty());
+        assertEquals(2, out.split("Invalid input: release year", -1).length - 1);
+    }
 }

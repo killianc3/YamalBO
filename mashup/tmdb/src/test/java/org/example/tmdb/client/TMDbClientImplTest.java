@@ -188,4 +188,50 @@ class TMDbClientImplTest {
         TMDbClientImpl failingClient = new TMDbClientImpl(new TmdbConfig(), failingCaller);
         assertThrows(MovieInfoNotFoundException.class, () -> failingClient.findMovieInformation("The Matrix"));
     }
+
+    @Test
+    void findMovieInformation_withYear_searchesThatYearAndPrefersExactTitle() throws Exception {
+        responses.put("primary_release_year=1984", """
+                {"results": [
+                  {"id": 1, "title": "The Making of Dune", "release_date": "1984-01-01"},
+                  {"id": 841, "title": "Dune", "release_date": "1984-12-14"}
+                ]}
+                """);
+        responses.put("/movie/841/credits", "{\"cast\": []}");
+        responses.put("/movie/841?", "{\"title\": \"Dune\", \"release_date\": \"1984-12-14\"}");
+
+        assertEquals(1984, client.findMovieInformation("Dune", 1984).getYear());
+    }
+
+    @Test
+    void findMovieInformation_withYear_acceptsOneYearOfDifferenceOnly() throws Exception {
+        TMDbClientImpl yearClient = new TMDbClientImpl("test_api_key", url -> {
+            if (url.contains("primary_release_year")) {
+                return "{\"results\": []}";
+            }
+            if (url.contains("/search/movie")) {
+                return "{\"results\": [{\"id\": 7, \"title\": \"Film\", \"release_date\": \"2001-01-05\"}]}";
+            }
+            return "{\"title\": \"Film\", \"release_date\": \"2001-01-05\"}";
+        });
+
+        assertEquals(2001, yearClient.findMovieInformation("Film", 2000).getYear());
+        assertThrows(MovieInfoNotFoundException.class, () -> yearClient.findMovieInformation("Film", 1990));
+    }
+
+    @Test
+    void findMovieInformation_creditsFailure_isReported() {
+        TMDbClientImpl failingClient = new TMDbClientImpl("test_api_key", url -> {
+            if (url.contains("/credits")) {
+                throw new IOException("HTTP 503");
+            }
+            return url.contains("/search/movie")
+                    ? "{\"results\": [{\"id\": 603, \"title\": \"The Matrix\"}]}"
+                    : "{\"title\": \"The Matrix\"}";
+        });
+
+        MovieInfoNotFoundException e = assertThrows(MovieInfoNotFoundException.class,
+                () -> failingClient.findMovieInformation("The Matrix"));
+        assertInstanceOf(IOException.class, e.getCause());
+    }
 }

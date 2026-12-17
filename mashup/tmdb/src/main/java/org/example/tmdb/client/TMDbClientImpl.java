@@ -65,13 +65,24 @@ public class TMDbClientImpl implements MovieInformationClient {
 
     @Override
     public MovieInfoDto findMovieInformation(String title) throws MovieInfoNotFoundException {
+        return findMovie(title, null);
+    }
+
+    @Override
+    public MovieInfoDto findMovieInformation(String title, int year) throws MovieInfoNotFoundException {
+        return findMovie(title, year);
+    }
+
+    private MovieInfoDto findMovie(String title, Integer year) throws MovieInfoNotFoundException {
         if (title == null || title.isBlank()) {
             throw new MovieInfoNotFoundException("Movie title cannot be empty");
         }
 
         try {
-            // 1. Search for movie by title to get its ID
-            int movieId = searchMovieIdByTitle(title.trim());
+            // 1. Search for movie by title (and release year if known) to get its ID
+            int movieId = year == null
+                    ? searchMovieIdByTitle(title.trim())
+                    : searchMovieIdByTitleAndYear(title.trim(), year);
 
             // 2. Retrieve detailed movie info
             MovieInfoDto movieInfo = fetchMovieDetails(movieId);
@@ -91,19 +102,54 @@ public class TMDbClientImpl implements MovieInformationClient {
     }
 
     private int searchMovieIdByTitle(String title) throws Exception {
-        String encodedTitle = URLEncoder.encode(title, StandardCharsets.UTF_8);
-        String url = buildUrl(baseUrl + "/search/movie?query=" + encodedTitle);
-
-        String jsonResponse = httpCaller.get(url);
-        JsonNode rootNode = objectMapper.readTree(jsonResponse);
-        JsonNode resultsNode = rootNode.path("results");
-
-        if (!resultsNode.isArray() || resultsNode.isEmpty()) {
+        List<JsonNode> movies = searchMovies(title, "");
+        if (movies.isEmpty()) {
             throw new MovieInfoNotFoundException("No movie found with title: " + title);
         }
+        return movies.get(0).path("id").asInt();
+    }
 
-        JsonNode firstMovie = resultsNode.get(0);
-        return firstMovie.path("id").asInt();
+    private int searchMovieIdByTitleAndYear(String title, int year) throws Exception {
+        List<JsonNode> movies = searchMovies(title, "&primary_release_year=" + year);
+        if (movies.isEmpty()) {
+            // the release year can differ by one between countries
+            movies = searchMovies(title, "").stream()
+                    .filter(movie -> Math.abs(releaseYear(movie) - year) <= 1)
+                    .toList();
+        }
+        if (movies.isEmpty()) {
+            throw new MovieInfoNotFoundException("No movie found with title: " + title + " (" + year + ")");
+        }
+
+        // prefer the exact title, else keep the order of TMDb
+        for (JsonNode movie : movies) {
+            if (title.equalsIgnoreCase(movie.path("title").asText())
+                    || title.equalsIgnoreCase(movie.path("original_title").asText())) {
+                return movie.path("id").asInt();
+            }
+        }
+        return movies.get(0).path("id").asInt();
+    }
+
+    private List<JsonNode> searchMovies(String title, String filter) throws Exception {
+        String encodedTitle = URLEncoder.encode(title, StandardCharsets.UTF_8);
+        String url = buildUrl(baseUrl + "/search/movie?query=" + encodedTitle + filter);
+
+        List<JsonNode> movies = new ArrayList<>();
+        objectMapper.readTree(httpCaller.get(url)).path("results").forEach(movies::add);
+        return movies;
+    }
+
+    private static int releaseYear(JsonNode movieNode) {
+        String releaseDate = movieNode.path("release_date").asText("");
+        if (releaseDate.length() < 4) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(releaseDate.substring(0, 4));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private MovieInfoDto fetchMovieDetails(int movieId) throws Exception {
@@ -126,75 +172,60 @@ public class TMDbClientImpl implements MovieInformationClient {
         String posterPath = movieNode.hasNonNull("poster_path") ? movieNode.path("poster_path").asText() : null;
         URL posterUrl = toImageUrl(posterPath);
 
-        int releaseYear = 0;
-        if (movieNode.hasNonNull("release_date")) {
-            String releaseDate = movieNode.path("release_date").asText();
-            if (releaseDate.length() >= 4) {
-                try {
-                    releaseYear = Integer.parseInt(releaseDate.substring(0, 4));
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-
-        return new MovieInfoDto(title, genres, posterUrl, releaseYear, new ArrayList<>());
+        return new MovieInfoDto(title, genres, posterUrl, releaseYear(movieNode), new ArrayList<>());
     }
 
-    private List<CharacterDto> fetchMovieCharacters(int movieId) {
+    private List<CharacterDto> fetchMovieCharacters(int movieId) throws Exception {
         List<CharacterDto> characters = new ArrayList<>();
 
-        try {
-            String url = buildUrl(baseUrl + "/movie/" + movieId + "/credits");
-            String jsonResponse = httpCaller.get(url);
-            JsonNode creditsNode = objectMapper.readTree(jsonResponse);
-            JsonNode castNode = creditsNode.path("cast");
+        String url = buildUrl(baseUrl + "/movie/" + movieId + "/credits");
+        String jsonResponse = httpCaller.get(url);
+        JsonNode creditsNode = objectMapper.readTree(jsonResponse);
+        JsonNode castNode = creditsNode.path("cast");
 
-            if (!castNode.isArray()) {
-                return characters;
+        if (!castNode.isArray()) {
+            return characters;
+        }
+
+        int count = 0;
+        for (JsonNode castItem : castNode) {
+            if (maxCharacters > 0 && count >= maxCharacters) {
+                break;
             }
 
-            int count = 0;
-            for (JsonNode castItem : castNode) {
-                if (maxCharacters > 0 && count >= maxCharacters) {
-                    break;
-                }
+            String characterName = castItem.path("character").asText("");
+            String actorName = castItem.hasNonNull("name")
+                    ? castItem.path("name").asText()
+                    : castItem.path("original_name").asText("");
+            int actorId = castItem.path("id").asInt();
+            String profilePath = castItem.hasNonNull("profile_path")
+                    ? castItem.path("profile_path").asText()
+                    : null;
 
-                String characterName = castItem.path("character").asText("");
-                String actorName = castItem.hasNonNull("name")
-                        ? castItem.path("name").asText()
-                        : castItem.path("original_name").asText("");
-                int actorId = castItem.path("id").asInt();
-                String profilePath = castItem.hasNonNull("profile_path")
-                        ? castItem.path("profile_path").asText()
-                        : null;
+            // Biographical information
+            PersonBio bio = fetchPersonBio(actorId);
 
-                // Biographical information
-                PersonBio bio = fetchPersonBio(actorId);
-
-                // If person endpoint provides a profile_path, use it as fallback
-                if (profilePath == null && bio != null && bio.profilePath != null) {
-                    profilePath = bio.profilePath;
-                }
-
-                URL imgUrl = toImageUrl(profilePath);
-                String birthday = bio != null ? bio.birthday : null;
-                String deathday = bio != null ? bio.deathday : null;
-                String placeOfBirth = bio != null ? bio.placeOfBirth : null;
-
-                CharacterDto characterDto = new CharacterDto(
-                        characterName,
-                        imgUrl,
-                        actorName,
-                        birthday,
-                        deathday,
-                        placeOfBirth
-                );
-
-                characters.add(characterDto);
-                count++;
+            // If person endpoint provides a profile_path, use it as fallback
+            if (profilePath == null && bio != null && bio.profilePath != null) {
+                profilePath = bio.profilePath;
             }
-        } catch (Exception ignored) {
-            // If credit retrieval encounters an issue, return whatever characters were collected
+
+            URL imgUrl = toImageUrl(profilePath);
+            String birthday = bio != null ? bio.birthday : null;
+            String deathday = bio != null ? bio.deathday : null;
+            String placeOfBirth = bio != null ? bio.placeOfBirth : null;
+
+            CharacterDto characterDto = new CharacterDto(
+                    characterName,
+                    imgUrl,
+                    actorName,
+                    birthday,
+                    deathday,
+                    placeOfBirth
+            );
+
+            characters.add(characterDto);
+            count++;
         }
 
         return characters;

@@ -19,4 +19,11 @@ test {
     useJUnitPlatform()
 }
 
+// Jetty 11 (thrift module) cannot load classes compiled for a Java version newer than 21
+allprojects {
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 21
+    }
+}
+
 

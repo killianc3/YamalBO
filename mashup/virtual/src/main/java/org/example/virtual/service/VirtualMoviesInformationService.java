@@ -25,7 +25,7 @@ public class VirtualMoviesInformationService {
 
     public VirtualServiceMovieDTO findMovieInformation(String title) {
         MovieDto seen = thriftClient.findMovieByTitle(title);
-        MovieInfoDto info = findOnTmdb(title);
+        MovieInfoDto info = findOnTmdb(seen);
 
         return new VirtualServiceMovieDTO(
                 seen.getTitle(),
@@ -37,14 +37,14 @@ public class VirtualMoviesInformationService {
                 info.getCharacters());
     }
 
-    private MovieInfoDto findOnTmdb(String title) {
+    private MovieInfoDto findOnTmdb(MovieDto seen) {
         try {
-            return tmdbClient.findMovieInformation(title);
+            return tmdbClient.findMovieInformation(seen.getTitle(), seen.getYear());
         } catch (MovieInfoNotFoundException e) {
             // the TMDb client throws this for every error, the cause tells if the movie is really unknown
             Throwable cause = e.getCause();
             if (cause == null || cause instanceof FileNotFoundException) {
-                throw new MovieNotFoundException("Movie not found on TMDb: " + title, e);
+                throw new MovieNotFoundException("Movie not found on TMDb: " + seen.getTitle() + " (" + seen.getYear() + ")", e);
             }
             throw new UpstreamServiceException("TMDb unavailable", e);
         }

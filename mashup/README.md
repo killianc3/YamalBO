@@ -17,7 +17,7 @@ A command-line client lets the user look up a movie or add one.
 
 ## Requirements
 
-You need Java 21 and the Thrift compiler (`thrift`) in your `PATH`, because the build generates the Java classes
+You need Java 21 or newer and the Thrift compiler (`thrift`) in your `PATH`, because the build generates the Java classes
 from `movie.thrift`. The TMDb API key is read from the `TMDB_API_KEY` environment variable, or else from the
 `tmdb.api.key` system property, or else from `tmdb/src/main/resources/tmdb.properties`.
 
@@ -70,6 +70,6 @@ model methods are `synchronized` and why the virtual service opens a new Thrift 
 ## Known limitations
 
 Movies added with the client are lost when the Thrift service restarts, since the model is only in memory.
-Titles are case sensitive and cannot contain `/`. When TMDb finds several movies for a title we take the first
-one, and only the first 10 characters of the cast are returned. On Windows the client forces UTF-8 output
+Titles are case sensitive. The release year is used to find the right movie on TMDb when several share a title, so
+a wrong year gives a 404. Only the first 10 characters of the cast are returned. On Windows the client forces UTF-8 output
 (`-Dstdout.encoding=UTF-8` in `client/build.gradle`), otherwise accented actor names are printed wrongly.
