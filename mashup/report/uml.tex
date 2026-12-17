@@ -1,0 +1,42 @@
+% Small set of macros for the UML diagrams of the report
+\usetikzlibrary{arrows.meta, calc, positioning, shapes.multipart, shapes.geometric, shapes.symbols, backgrounds}
+
+\definecolor{umlfill}{gray}{0.96}
+\definecolor{classbadge}{RGB}{173,209,178}
+\definecolor{interfacebadge}{RGB}{180,167,229}
+\definecolor{abstractbadge}{RGB}{169,220,223}
+\definecolor{lifelinefill}{RGB}{226,226,240}
+
+\newcommand{\badge}[2]{\tikz[baseline=-0.6ex]{\node[circle, draw, fill=#1, inner sep=0pt,
+    minimum size=9pt, font=\ttfamily\bfseries\fontsize{7}{7}\selectfont] {#2};}}
+\newsavebox{\Cbox}\newsavebox{\Ibox}\newsavebox{\Abox}
+\AtBeginDocument{\sbox{\Cbox}{\badge{classbadge}{C}}\sbox{\Ibox}{\badge{interfacebadge}{I}}%
+  \sbox{\Abox}{\badge{abstractbadge}{A}}}
+
+% header: #1 badge letter, #2 stereotype (may be empty), #3 name
+\newcommand{\umlhead}[3]{\begin{tabular}{@{}c@{\hspace{2pt}}c@{}}
+  \usebox{\csname #1box\endcsname} & \begin{tabular}{@{}c@{}}\if\relax\detokenize{#2}\relax\else
+  \itshape\guillemotleft #2\guillemotright\\[-1pt]\fi #3\end{tabular}\end{tabular}}
+\newcommand{\umllist}[1]{\begin{tabular}{@{}l@{}}#1\end{tabular}}
+\newcommand{\static}[1]{\underline{#1}}
+
+\tikzset{
+  every picture/.append style={font=\sffamily\fontsize{7.6}{9.2}\selectfont, line width=0.5pt, >={Stealth[length=5pt]}},
+  class/.style={draw, fill=umlfill, rounded corners=1.5pt, inner sep=3pt, align=center},
+  full/.style={class, rectangle split, rectangle split parts=3, rectangle split part align={center,left,left}},
+  package/.style={draw, line width=0.9pt, rounded corners=2pt},
+  pkgname/.style={font=\sffamily\bfseries\scriptsize, anchor=north},
+  lab/.style={fill=white, inner sep=1pt},
+  assoc/.style={->},
+  uses/.style={->, dashed},
+  extends/.style={-{Triangle[open, length=7pt, width=8pt]}},
+  realizes/.style={-{Triangle[open, length=7pt, width=8pt]}, dashed},
+  owns/.style={{Diamond[length=9pt, width=5pt]}->},
+  aggregates/.style={{Diamond[open, length=9pt, width=5pt]}->},
+  nests/.style={{Circle[open, length=6pt]}-},
+}
+% \class[options]{id}{position}{badge}{stereotype}{name}
+\newcommand{\class}[6][]{\node[class, #1] (#2) at #3 {\umlhead{#4}{#5}{#6}};}
+% \fullclass[options]{id}{position}{badge}{stereotype}{name}{attributes}{operations}
+\newcommand{\fullclass}[8][]{\node[full, #1] (#2) at #3 {\umlhead{#4}{#5}{#6}
+  \nodepart{two}\umllist{#7}\nodepart{three}\umllist{#8}};}

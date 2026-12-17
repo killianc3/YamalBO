@@ -1,0 +1,18 @@
+\begin{tikzpicture}
+  \fullclass{ctrl}{(4.1,0)}{C}{RestController}{MovieInformationController}{}{+ findMovieInformation(title: String): VirtualServiceMovieDTO}
+  \fullclass{facade}{(4.1,-2.6)}{C}{facade}{VirtualMoviesInformationService}{}{+ findMovieInformation(title: String): VirtualServiceMovieDTO}
+  \fullclass{tclient}{(2.85,-9.2)}{C}{}{ThriftMovieClient}{-- url: String}{+ findMovieByTitle(title: String): MovieDto}
+  \fullclass{dto}{(4.1,-6)}{C}{record}{VirtualServiceMovieDTO}{title: String\\year: int\\visualisationDate: String\\points: int\\genre: List\textless String\textgreater\\posterPath: URL\\characters: List\textless CharacterDto\textgreater}{}
+  \class{mic}{(7.6,-9.2)}{I}{}{\itshape MovieInformationClient}
+  \fullclass{handler}{(12.6,0)}{C}{RestControllerAdvice}{ErrorHandler}{}{+ handle(e: VirtualServiceException): ProblemDetail}
+  \fullclass{vse}{(12.6,-2.6)}{A}{}{\itshape VirtualServiceException}{}{+ \textit{getStatus(): HttpStatus}}
+  \fullclass{mnf}{(12.6,-5)}{C}{}{MovieNotFoundException}{}{+ getStatus(): HttpStatus (404)}
+  \fullclass{use}{(12.6,-7.3)}{C}{}{UpstreamServiceException}{}{+ getStatus(): HttpStatus (502)}
+  \draw[assoc] (ctrl) -- (facade);
+  \draw[uses] (facade) -- node[right] {\guillemotleft creates\guillemotright} (dto);
+  \draw[assoc] (1.2,0 |- facade.south) -- (1.2,0 |- tclient.north);
+  \draw[assoc] (7.2,0 |- facade.south) -- (7.2,0 |- mic.north);
+  \draw[uses] (handler) -- (vse);
+  \draw[extends] (mnf) -- (vse);
+  \draw[extends] (use.east) -- ++(0.6,0) |- (vse.east);
+\end{tikzpicture}

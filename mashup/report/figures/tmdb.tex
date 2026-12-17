@@ -1,0 +1,24 @@
+\begin{tikzpicture}
+  \draw[package] (0,1.6) rectangle (16,-6.4); \node[pkgname] at (8,1.52) {org.example.tmdb.client};
+  \fullclass{factory}{(4.2,0)}{C}{singleton}{MovieInformationClientFactory}{-- \static{client: MovieInformationClient}}{+ \static{getClient(): MovieInformationClient}}
+  \fullclass{config}{(11.4,0)}{C}{}{TmdbConfig}{apiKey, baseUrl, imageBaseUrl, maxCharacters}{}
+  \class{impl}{(4.2,-2.9)}{C}{}{TMDbClientImpl}
+  \fullclass{caller}{(8.6,-2.9)}{I}{}{\itshape TmdbHttpCaller}{}{+ get(url: String): String}
+  \class{dcaller}{(13.6,-2.9)}{C}{}{DefaultTmdbHttpCaller}
+  \fullclass{mic}{(4.2,-5.3)}{I}{}{\itshape MovieInformationClient}{}{+ findMovieInformation(title: String): MovieInfoDto\\+ findMovieInformation(title: String, year: int): MovieInfoDto}
+  \draw[package] (0,-7.4) rectangle (10.3,-11.5); \node[pkgname] at (6.2,-7.48) {org.example.tmdb.dto};
+  \fullclass{info}{(3.6,-9.6)}{C}{}{MovieInfoDto}{-- title: String\\-- genre: List\textless String\textgreater\\-- poster\_path: URL\\-- year: int}{}
+  \fullclass{char}{(8.5,-9.6)}{C}{}{CharacterDto}{-- characterName: String\\-- imgUrl: URL\\-- actorName: String\\-- birthday: String\\-- deathday: String\\-- placeOfBirth: String}{}
+  \draw[package] (10.65,-7.4) rectangle (16,-9.2); \node[pkgname] at (12.75,-7.48) {org.example.tmdb.exception};
+  \class{nf}{(13.4,-8.6)}{C}{}{MovieInfoNotFoundException}
+  \class{ex}{(13.4,-10.6)}{C}{}{Exception}
+  \draw[uses] (factory) -- node[right] {\guillemotleft creates\guillemotright} (impl);
+  \draw[assoc] (impl) -- (config.south west);
+  \draw[assoc] (impl) -- (caller);
+  \draw[realizes] (dcaller) -- (caller);
+  \draw[realizes] (impl) -- (mic);
+  \draw[uses] (3.6,0 |- mic.south) -- node[right, pos=0.38] {\guillemotleft uses\guillemotright} (info);
+  \draw[uses] (mic.east) -| node[above, pos=0.3] {\guillemotleft throws\guillemotright} ($(nf.north)+(1.7,0)$);
+  \draw[extends] (nf) -- (ex);
+  \draw[assoc] (info) -- node[above] {characters} node[below, pos=0.9] {*} (info.east -| char.west);
+\end{tikzpicture}

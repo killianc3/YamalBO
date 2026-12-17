@@ -1,0 +1,48 @@
+\begin{tikzpicture}
+  % virtual
+  \draw[package] (0,0) rectangle (16,-5.1); \node[pkgname] at (8,-0.08) {virtual};
+  \class{handler}{(4.1,-1.1)}{C}{}{ErrorHandler}
+  \class{vse}{(4.1,-2.7)}{A}{}{\itshape VirtualServiceException}
+  \class{mnf}{(2.1,-4.4)}{C}{}{MovieNotFoundException}
+  \class{use}{(6.1,-4.4)}{C}{}{UpstreamServiceException}
+  \class{ctrl}{(10.6,-1.1)}{C}{}{MovieInformationController}
+  \class{facade}{(10.6,-2.7)}{C}{facade}{VirtualMoviesInformationService}
+  \class{tclient}{(9.8,-4.4)}{C}{}{ThriftMovieClient}
+  \class{conf}{(14.4,-1.1)}{C}{}{ClientConfiguration}
+  \draw[uses] (handler) -- (vse);
+  \draw[extends] (mnf) -- (vse);
+  \draw[extends] (use) -- (vse);
+  \draw[assoc] (ctrl) -- (facade);
+  \draw[assoc] (facade.south -| tclient) -- (tclient);
+  % thrift
+  \draw[package] (0,-6.4) rectangle (7.7,-11.3); \node[pkgname] at (1.9,-6.48) {thrift};
+  \class{iface}{(5.6,-7.2)}{I}{}{\itshape MovieService.Iface}
+  \class{impl}{(5.6,-9)}{C}{}{MovieServiceThriftImpl}
+  \class{servlet}{(1.7,-9)}{C}{}{MovieThriftServlet}
+  \class{mapper}{(1.7,-10.6)}{C}{}{MovieDtoMapper}
+  \draw[realizes] (impl) -- (iface);
+  \draw[assoc] (servlet) -- (impl);
+  \draw[uses] (impl) -- (mapper);
+  \draw[uses] (tclient) -- node[lab] {Thrift over HTTP} (iface);
+  % tmdb
+  \draw[package] (8.2,-6.4) rectangle (16,-11.3); \node[pkgname] at (13.1,-6.48) {tmdb};
+  \class{mic}{(10.4,-7.2)}{I}{}{\itshape MovieInformationClient}
+  \class{factory}{(13.75,-8.1)}{C}{singleton}{MovieInformationClientFactory}
+  \class{timpl}{(10.4,-9)}{C}{}{TMDbClientImpl}
+  \class{caller}{(10.4,-10.6)}{I}{}{\itshape TmdbHttpCaller}
+  \class{dcaller}{(14.1,-10.6)}{C}{}{DefaultTmdbHttpCaller}
+  \draw[realizes] (timpl) -- (mic);
+  \draw[uses] (factory.south) |- node[pos=0.75, lab] {\guillemotleft creates\guillemotright} (timpl.east);
+  \draw[assoc] (timpl) -- (caller);
+  \draw[realizes] (dcaller) -- (caller);
+  \draw[uses] (conf.south) -- (conf.south |- factory.north);
+  \draw[assoc] ($(facade.south)+(1.2,0)$) -- (11.8,-6.9);
+  % model
+  \draw[package] (3.5,-12.6) rectangle (16,-14.3); \node[pkgname] at (9.75,-12.68) {model};
+  \class{model}{(5.6,-13.6)}{I}{}{\itshape MovieModel}
+  \class{mimpl}{(9.5,-13.6)}{C}{singleton}{MovieModelImpl}
+  \class{mfactory}{(14.1,-13.6)}{C}{}{MovieModelFactory}
+  \draw[assoc] (impl) -- (model);
+  \draw[realizes] (mimpl) -- (model);
+  \draw[uses] (mfactory) -- node[above] {\guillemotleft creates\guillemotright} (mimpl);
+\end{tikzpicture}

@@ -1,0 +1,16 @@
+\begin{tikzpicture}
+  \fullclass{model}{(4.8,0)}{I}{}{\itshape MovieModel}{}{+ addMovie(title: String, year: int, visualisationDate: Date, punctuation: int)\\+ findMovieByTitle(title: String): Movie\\+ findMoviesByYear(year: int): List\textless Movie\textgreater}
+  \fullclass{impl}{(4.8,-3.2)}{C}{singleton}{MovieModelImpl}{-- \static{instance: MovieModelImpl}\\-- movies: List\textless Movie\textgreater}{+ \static{getInstance(): MovieModelImpl}\\-- \static{viewingYear(movie: Movie): int}}
+  \fullclass{factory}{(4.8,-6.1)}{C}{}{MovieModelFactory}{}{+ \static{getModel(): MovieModel}}
+  \fullclass{nf}{(13.6,0)}{C}{}{MovieNotFoundException}{}{}
+  \fullclass{ex}{(13.6,1.7)}{C}{}{Exception}{}{}
+  \fullclass{movie}{(13.6,-3.2)}{C}{}{Movie}{-- title: String\\-- year: int}{}
+  \fullclass{info}{(13.6,-6.1)}{C}{}{VisualisationInfo}{-- visualisationDate: Date\\-- punctuation: int}{}
+  \draw[realizes] (impl) -- (model);
+  \draw[uses] (factory) -- node[right] {\guillemotleft creates\guillemotright} (impl);
+  \draw[uses] (model) -- node[above] {\guillemotleft throws\guillemotright} (nf);
+  \draw[extends] (nf) -- (ex);
+  \draw[uses] (model.south east) -- (movie);
+  \draw[aggregates] (impl) -- node[above] {movies} node[above, pos=0.95] {*} (movie);
+  \draw[assoc] (movie) -- node[right] {visualisationInfo} node[left, pos=0.85] {1} (info);
+\end{tikzpicture}

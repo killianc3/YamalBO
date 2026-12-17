@@ -1,0 +1,349 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{parskip}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{shadows}
+\usepackage{array, booktabs, tabularx}
+\usepackage{listings}
+\usepackage{pdflscape}
+\usepackage[hidelinks, pdftitle={Movie Service Mashup - Project report},
+  pdfauthor={Killian Charrier, Zakaria Bourbia, Émile Droniou}]{hyperref}
+\input{uml}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\lstset{basicstyle=\ttfamily\footnotesize, frame=single, framerule=0.4pt, rulecolor=\color{black!25},
+  backgroundcolor=\color{black!4}, breaklines=true, columns=fullflexible, keepspaces=true, upquote=true}
+\emergencystretch=3em
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+
+\title{Movie Service Mashup\\[2pt]\large Project report}
+\author{Killian \textsc{Charrier} \and Zakaria \textsc{Bourbia} \and Émile \textsc{Droniou}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+The project is built around the movie database of Walter White. For each movie he watched, Walter keeps the title,
+the release year, the date he watched it and the score he gave. We publish this database with a Thrift web service, we
+look for more information about the movies in the public TMDb REST API, and we put the two together in a REST service
+written with Spring Boot. A command-line client gives access to the whole system.
+
+The code is a Gradle multi-project, with one sub-project for each exercise of the subject.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lcX@{}}
+\toprule
+Module & Exercise & Content \\
+\midrule
+\code{model} & 1 & Walter's database, kept in memory \\
+\code{thrift} & 2 & Thrift web service exposing the model, run in Jetty with Gretty (port 8080) \\
+\code{tmdb} & 3 & Client for the TMDb REST API \\
+\code{virtual} & 4 & \code{VirtualMoviesInformationService}, Spring Boot REST service (port 8081) \\
+\code{client} & 5 & Command-line client \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Global architecture}
+
+When everything runs, there are three Java processes (the Thrift service, the virtual service and the client) and one
+external service, TMDb (Figure~\ref{fig:architecture}).
+
+To show the information about a movie, the client sends a REST request \code{GET /movies/\{title\}} to the virtual
+service and receives JSON. To add a movie, it calls the Thrift service directly. The virtual service asks the Thrift
+service what Walter thinks of the movie, and asks the TMDb client for the genres, the poster and the cast. The Thrift
+service is the only part of the system that uses the model.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/architecture}
+\caption{Global architecture.}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Abstractions of the virtual service}
+
+Figure~\ref{fig:abstractions} shows the main abstractions used to build \code{VirtualMoviesInformationService}, without
+their operations. The model and the TMDb client follow the same idea. The code that uses them only knows their
+interface, and the implementation comes from a factory that always returns the same instance (\code{MovieModelFactory}
+for the model, \code{MovieInformationClientFactory} for TMDb).
+
+Inside the virtual service, \code{VirtualMoviesInformationService} acts as a facade. The controller only calls this
+class, which hides the fact that the data comes from two places. For the errors we used inheritance. Every error of the
+service extends \code{VirtualServiceException}, and each subclass knows which HTTP status it corresponds to.
+
+\begin{figure}[p]
+\centering
+\input{figures/abstractions}
+\caption{Main abstractions involved in VirtualMoviesInformationService.}
+\label{fig:abstractions}
+\end{figure}
+
+\subsection{Main components of the client}
+
+The client (Figure~\ref{fig:client}) uses the Command pattern, with one class per menu entry implementing
+\code{Command}. The commands never open a connection themselves. They go through two gateway interfaces, one for the
+virtual service (REST) and one for the Thrift service, and \code{GatewayFactory} creates the real gateways. This
+factory is the only class that knows the URLs of the services. The client also has its own DTOs, so the commands do not
+depend on the classes of the other modules. Only \code{ThriftMovieCollectionGateway} uses the classes generated in the
+\code{thrift} module, to call the Thrift service.
+
+\begin{figure}[p]
+\centering
+\input{figures/client}
+\caption{Main components of the client.}
+\label{fig:client}
+\end{figure}
+
+\subsection{Processing of findMovieInformation}
+
+Figure~\ref{fig:sequence} follows a request for \emph{The Matrix}. The client sends \code{GET /movies/The\%20Matrix} to
+the virtual service, which starts by asking the Thrift service whether Walter saw this movie. If he did not, the
+service answers 404 right away, which avoids sending requests to TMDb for nothing. Otherwise it calls the TMDb client
+with the title and the release year known by Walter. The client searches the movie, then gets its details and its
+credits, and finally the biography of the first ten actors. With both answers, the virtual service builds a
+\code{VirtualServiceMovieDTO} and sends it back as JSON.
+
+\newgeometry{margin=1.5cm}
+\begin{landscape}
+\begin{figure}[p]
+\centering
+\input{figures/sequence}
+\caption{Sequence diagram of findMovieInformation.}
+\label{fig:sequence}
+\end{figure}
+\end{landscape}
+\restoregeometry
+
+\section{Model (Exercise 1)}
+
+The model is in the package \code{movie} and contains the classes of Figure 1 of the subject (Figure~\ref{fig:model}).
+
+\begin{figure}[htbp]
+\centering
+\input{figures/model}
+\caption{Model.}
+\label{fig:model}
+\end{figure}
+
+\code{MovieModelImpl} is a singleton. Its constructor is private and its instance is created when the class is loaded,
+then a \code{static} block adds three movies (The Matrix, Inception and Interstellar) so that the services have data as
+soon as they start.
+
+The title is used as the identifier of a movie. When \code{addMovie} receives a title that already exists, it replaces
+the movie instead of adding it a second time, and \code{findMovieByTitle} throws a \code{MovieNotFoundException} when
+the title is unknown. The subject asks \code{findMoviesByYear} for the movies \emph{seen} during a year, so we compare
+with the year of the viewing date and not with the release year.
+
+The model is used by the servlet container, which handles several requests at the same time, so its methods are
+\code{synchronized}.
+
+\section{Thrift service (Exercise 2)}
+
+The interface of the service is written in \code{src/main/thrift/movie.thrift}.
+
+\begin{lstlisting}
+struct MovieDto {
+  1: required string title,
+  2: required i16 year,
+  3: required string visualisationDate,
+  4: required i16 points
+}
+exception ServiceMovieNotFoundException { 1: required string message }
+service MovieService {
+  void addMovie(1: MovieDto movie),
+  MovieDto findMovieByTitle(1: string title) throws (1: ServiceMovieNotFoundException notFound),
+  list<MovieDto> findMoviesByYear(1: i16 year)
+}
+\end{lstlisting}
+
+The Thrift compiler generates the package \code{org.example.thrift.gen} from this file during the build. Our own code
+is in \code{service} (\code{MovieServiceThriftImpl}, the implementation of the service), \code{mapper}
+(\code{MovieDtoMapper}) and \code{servlet} and \code{server}, which are the two ways of running the service
+(Figure~\ref{fig:thrift}).
+
+\begin{figure}[htbp]
+\centering
+\input{figures/thrift}
+\caption{Thrift service, generated classes and our classes.}
+\label{fig:thrift}
+\end{figure}
+
+\code{MovieDto} is not the same as \code{Movie}. It is flat, and since Thrift has no date type, the viewing date
+travels as a \code{"yyyy-MM-dd"} string. \code{MovieDtoMapper} converts between the two. The exception of the model is
+also translated into \code{ServiceMovieNotFoundException}, because only the exceptions declared in the IDL can be sent
+to a client.
+
+The service is published as a servlet. \code{MovieThriftServlet} extends the \code{TServlet} class of Thrift and is
+mapped on \code{/movies} in \code{web.xml}, which lets Gretty run it in Jetty. The clients connect to it with a
+\code{THttpClient}. We also kept a simple socket server, \code{MovieThriftServer}, which is used by an integration test.
+
+\section{TMDb client (Exercise 3)}
+
+The client follows Figure 3 of the subject. The package \code{org.example.tmdb.client} holds the interface
+\code{MovieInformationClient}, its implementation \code{TMDbClientImpl}, the factory, the configuration and the HTTP
+caller. The DTOs \code{MovieInfoDto} and \code{CharacterDto} are in \code{dto} and \code{MovieInfoNotFoundException} is
+in \code{exception} (Figure~\ref{fig:tmdb}).
+
+\begin{figure}[htbp]
+\centering
+\input{figures/tmdb}
+\caption{TMDb client.}
+\label{fig:tmdb}
+\end{figure}
+
+To answer \code{findMovieInformation(title)}, the client chains several TMDb requests. It searches the title to get the
+id of the movie, reads the details of the movie (genres, poster, release date), reads its credits, and then reads the
+biography of each actor, up to ten of them. TMDb returns relative image paths, which we complete with
+\code{https://image.tmdb.org/t/p/w500} to get a full URL. All the HTTP calls go through the \code{TmdbHttpCaller}
+interface, so the tests can replace the network with a fake one. \code{MovieInformationClientFactory.getClient()}
+always returns the same client.
+
+Several movies can have the same title, for example the \emph{Dune} of 1984 and the one of 2021. We therefore added a
+second operation, \code{findMovieInformation(title, year)}, which only keeps the movies released that year and prefers
+the one with exactly the same title. If TMDb has no movie for that year, a difference of one year is accepted, because
+the release year can change from one country to another. With the title alone, the client takes the first result.
+
+The client throws a \code{MovieInfoNotFoundException} if the search, the details or the credits cannot be read. If
+only the biography of an actor is missing, the actor is returned without it.
+
+\section{VirtualMoviesInformationService (Exercise 4)}
+
+The service is in \code{org.example.virtual}, split into \code{controller} for the REST endpoint and the error handler,
+\code{service} for the facade, \code{thrift} for the client of the Thrift service, and the packages \code{dto},
+\code{exception} and \code{config} (Figure~\ref{fig:virtual}).
+
+\begin{figure}[htbp]
+\centering
+\input{figures/virtual}
+\caption{Virtual service.}
+\label{fig:virtual}
+\end{figure}
+
+It publishes one operation, \code{GET /movies/\{title\}}, which returns a \code{VirtualServiceMovieDTO}. The title,
+year, viewing date and points of this DTO come from Walter's service, and the genres, poster and characters come from
+TMDb. Each field is taken from one source only, so the information is never duplicated.
+
+Spring creates the objects of the service and passes them to the constructors. The TMDb client is an exception, since
+it has to come from its factory, so \code{ClientConfiguration} declares a \code{@Bean} that returns
+\code{MovieInformationClientFactory.getClient()}. The second class of the package \code{config},
+\code{TomcatConfiguration}, makes Tomcat accept an encoded \code{/} in the URL, for titles such as \emph{Face/Off}.
+
+All the errors are converted into HTTP codes in a single class, \code{ErrorHandler}, annotated with
+\code{@RestControllerAdvice}. It returns the error as a JSON \code{ProblemDetail}.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}Xll@{}}
+\toprule
+Situation & Exception & HTTP code \\
+\midrule
+movie found & & 200 OK \\
+Walter did not see the movie, or TMDb does not know it & \code{MovieNotFoundException} & 404 Not Found \\
+Thrift service down, TMDb unreachable or bad API key & \code{UpstreamServiceException} & 502 Bad Gateway \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+We chose 502 rather than 500 because in that case the problem comes from a service we depend on and not from our own
+code. The TMDb client reports every error with \code{MovieInfoNotFoundException}, so the virtual service looks at the
+cause of the exception. When there is no cause, or when the cause is a \code{FileNotFoundException} (TMDb answered
+404), the movie is unknown. Any other cause means that TMDb itself failed.
+
+\section{Command-line client (Exercise 5)}
+
+The client is in \code{org.example.client}. The package \code{command} contains the menu entries, \code{gateway} the
+interfaces and the factory, \code{gateway.rest} and \code{gateway.thrift} their implementations, and \code{dto} the
+client's own DTOs. Its class diagram is Figure~\ref{fig:client}.
+
+The menu has two entries. The first one asks for a title, calls the virtual service and prints the movie with Walter's
+score and the list of characters and actors. The second one asks for the title, the release year, the viewing date and
+the points, checks that the year is between 1888 (the first movie) and the current year, that the date has the
+\code{yyyy-MM-dd} format and that the points are between 0 and 10, and then calls \code{addMovie} on the Thrift
+service. When the virtual service answers with an error, the client prints the message it contains, for example
+\code{Error: HTTP 404: Walter has not seen the movie: No Such Film}.
+
+\section{Tests}
+
+\code{./gradlew build} runs 37 tests, and none of them needs the network.
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Module & What is tested \\
+\midrule
+\code{model} & singleton, data loaded at start, update of an existing title, unknown title, filter by viewing year \\
+\code{thrift} & the service with a fake model, and a real call through a Thrift socket \\
+\code{tmdb} & the client with a fake HTTP caller (search with the release year, failure of the credits), and the factory \\
+\code{virtual} & the facade with Mockito (merge of the data, TMDb not called when Walter did not see the movie, 404 and
+  502), the REST layer with \code{@WebMvcTest}, and a title containing \code{/} on a real Tomcat \\
+\code{client} & the commands with fake gateways (valid input, year, date and points out of range), and the REST gateway
+  against a small local HTTP server \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Compiling and installing}
+
+The project needs Java 21 or newer and the Apache Thrift compiler (\code{thrift}) in the \code{PATH}, because the build
+generates the Java classes from \code{movie.thrift}. It was tested with Java 21 and 25, and with Thrift 0.19.0. The
+code is always compiled for Java 21, because Jetty 11 cannot load classes compiled for a newer version. No application
+server has to be installed, since Gretty downloads Jetty and Spring Boot comes with its own server.
+
+The TMDb API key is read from the environment variable \code{TMDB\_API\_KEY}. If it is not set, the client looks for the
+system property \code{tmdb.api.key}, and then for the file \nolinkurl{tmdb/src/main/resources/tmdb.properties}.
+
+The whole project is built and tested with:
+\begin{lstlisting}
+./gradlew build
+\end{lstlisting}
+
+The three programs are started in three terminals, in this order:
+\begin{lstlisting}
+# 1. Thrift service on http://localhost:8080/movies (press a key to stop)
+./gradlew :thrift:appRun
+
+# 2. Virtual service on http://localhost:8081/movies/{title}
+# PowerShell: $env:TMDB_API_KEY="<key>"   bash: export TMDB_API_KEY=<key>
+./gradlew :virtual:bootRun
+
+# 3. Client
+./gradlew :client:run --console=plain
+\end{lstlisting}
+
+The virtual service can also be tried without the client:
+\begin{lstlisting}
+curl http://localhost:8081/movies/The%20Matrix
+\end{lstlisting}
+
+\section{Known problems}
+
+The model is kept in memory, so the movies added with the client are lost when the Thrift service restarts. The title
+also has to be typed exactly as it is stored in Walter's database, because the search is case sensitive.
+
+On the TMDb side, the release year typed by the user is used to find the movie, so a year that is wrong by more than one
+year gives a 404. Only the first ten characters of a movie are returned, and their biographies are read one after the
+other, so a request takes a few seconds.
+
+Since the title is the identifier, Walter cannot keep two movies with the same title. Thrift has no unsigned types, so
+the ``unsigned short int'' fields of the diagrams are \code{i16} in the IDL and \code{int} in Java.
+
+The client stops with an error if its input is closed in the middle of an entry, and a search with an empty title only
+prints the 404 of the server.
+
+On Windows, the client has to force UTF-8 output (\code{-Dstdout.encoding=UTF-8} in its build file), otherwise accented
+actor names are printed wrongly. Finally, the URLs of the services are written in the client (\code{GatewayFactory})
+and in \code{application.properties}, so the services must run on localhost with the default ports.
+
+\end{document}
